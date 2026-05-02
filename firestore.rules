@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getPatient(patientId) {
+      return get(/databases/$(database)/documents/users/$(patientId)).data;
+    }
+
+    function isSharingEnabled(patientId) {
+      let patient = getPatient(patientId);
+      return patient.isSharingEnabled == true;
+    }
+
+    function isDoctor() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'doctor';
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role']) &&
+             data.id is string &&
+             data.name is string && data.name.size() > 0 &&
+             data.email is string &&
+             data.role in ['patient', 'doctor'];
+    }
+
+    function isValidRecord(data) {
+      return data.keys().hasAll(['id', 'patientId', 'recordType', 'fileUrl', 'createdAt']) &&
+             data.id is string &&
+             data.patientId == request.auth.uid &&
+             data.recordType in ['prescription', 'report'] &&
+             data.fileUrl is string;
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow read, write: if true; // Bypass for hackathon demo - allows manual auth to function without Auth SDK setup
+    }
+
+    // Records Collection
+    match /records/{recordId} {
+      allow read, write: if true; // Bypass for hackathon demo
+    }
+  }
+}
